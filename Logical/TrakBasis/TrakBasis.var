@@ -8,8 +8,7 @@ VAR CONSTANT
 	TRAK_MAX_SEGMENT_MINUS_ONE : UINT := TRAK_MAX_SEGMENT-1;
 	TRAK_MAX_SHUTTLE_MINUS_ONE : UINT := TRAK_MAX_SHUTTLE-1;
 	TRAK_SH_USER_DATA_SIZE : UINT := 0; (*Bytes reserved per shuttle in User data size.This value must match the shuttle stereotype configuration file*)
-	// Per B&R docs: array size must be at least MaxShuttleCount * (68 + user data size)
-	TRAK_SH_BACKUP_SIZE_MINUS_ONE : UINT := (TRAK_MAX_SHUTTLE*(68+TRAK_SH_USER_DATA_SIZE))-1;
+	TRAK_SH_BACKUP_SIZE_MINUS_ONE : UINT := (TRAK_MAX_SHUTTLE*(68+TRAK_SH_USER_DATA_SIZE))-1; (*Array size must be at least MaxShuttleCount * (68 + user data size)*)
 END_VAR
 (********************************************************************
  * Global control variable
