@@ -75,8 +75,14 @@ PROGRAM _CYCLIC
 			// Waits until InitSequence has finished before accepting commands
 			IF InitDone THEN
 				IF pTrakCtrl.Command.Power THEN
-					// Shuttles must be deleted before powering on: real hardware re-detects them automatically at power-on
-					TrakState := TRAK_STATE_DEL_SHUTTLE;
+					IF pTrakCtrl.Parameter.SkipShuttleIdentification THEN
+						// Bypass: keep Status.Shuttle[] as-is, skip delete/re-detect (only safe for a controlled stop where nothing physically changed)
+						PowerOn;
+						TrakState := TRAK_STATE_SWITCHING_ON;
+					ELSE
+						// Shuttles must be deleted before powering on: real hardware re-detects them automatically at power-on
+						TrakState := TRAK_STATE_DEL_SHUTTLE;
+					END_IF
 				END_IF
 			END_IF
 
@@ -122,7 +128,11 @@ PROGRAM _CYCLIC
 				pTrakCtrl.Status.ErrorInfo.Text := 'Power-on command rejected.';
 				TrakState := TRAK_STATE_ERROR;
 			ELSIF MC_BR_AsmPowerOn_AcpTrak_0.Done THEN
-				TrakState := TRAK_STATE_ADD_SHUTTLE_INIT;
+				IF pTrakCtrl.Parameter.SkipShuttleIdentification THEN
+					TrakState := TRAK_STATE_STANDSTILL;
+				ELSE
+					TrakState := TRAK_STATE_ADD_SHUTTLE_INIT;
+				END_IF
 			END_IF
 
 			IF NOT pTrakCtrl.Command.Power THEN
@@ -245,13 +255,13 @@ PROGRAM _CYCLIC
 
 		TRAK_STATE_SH_RESTORE_DATA_INIT:
 
-			pTrakCtrl.Status.AutomaticRestoreSuccess := FALSE;
+			pTrakCtrl.Status.RestoreSuccess := FALSE;
 
-			// RestoreEnabled is the sole gate for the automatic attempt; when FALSE, skip it entirely and leave the
-			// remanent backup store untouched (use Recover.ResetShuttleData to wipe it explicitly if ever needed)
-			IF pTrakCtrl.Parameter.RestoreEnabled THEN
+			// Restore.Enable is the sole gate for the automatic attempt; when FALSE, skip it entirely and leave the
+			// remanent backup store untouched (use Recover.ResetAllShuttleData to wipe it explicitly if ever needed)
+			IF pTrakCtrl.Parameter.Restore.Enable THEN
 				// Official restore FB matches previously known shuttles by position; an empty UserID attempts to restore all of them at once
-				MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Tolerance := pTrakCtrl.Parameter.RestoreTolerance;
+				MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Tolerance := pTrakCtrl.Parameter.Restore.Tolerance;
 				MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Mode := mcACPTRAK_RESTORE_TRY_RESTORING;
 				MC_BR_AsmRestoreShData_AcpTrak_0.Execute := TRUE;
 
@@ -269,7 +279,7 @@ PROGRAM _CYCLIC
 				pTrakCtrl.Status.ErrorInfo.Text := 'Restore command rejected.';
 				TrakState := TRAK_STATE_ERROR;
 			ELSIF MC_BR_AsmRestoreShData_AcpTrak_0.Done THEN
-				pTrakCtrl.Status.AutomaticRestoreSuccess := (MC_BR_AsmRestoreShData_AcpTrak_0.Info.Status = mcACPTRAK_RESTORE_SUCCESS);
+				pTrakCtrl.Status.RestoreSuccess := (MC_BR_AsmRestoreShData_AcpTrak_0.Info.Status = mcACPTRAK_RESTORE_SUCCESS);
 				// Whether shuttles were matched or not, the system is ready to move; unmatched shuttles keep an empty UserID
 				// until identified individually through the TrakShIdState sequence below
 				TrakState := TRAK_STATE_STANDSTILL;
@@ -466,10 +476,10 @@ PROGRAM _CYCLIC
 					END_IF
 
 					pTrakCtrl.Command.Recover.Execute := FALSE;
-				ELSIF pTrakCtrl.Command.Recover.ResetShuttleData THEN
+				ELSIF pTrakCtrl.Command.Recover.ResetAllShuttleData THEN
 					MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Mode := mcACPTRAK_RESTORE_RESET_DATA;
 					MC_BR_AsmRestoreShData_AcpTrak_0.Execute := TRUE;
-					pTrakCtrl.Command.Recover.ResetShuttleData := FALSE;
+					pTrakCtrl.Command.Recover.ResetAllShuttleData := FALSE;
 
 					TrakShIdState := TRAK_SH_ID_STATE_RESET_WAIT;
 				END_IF

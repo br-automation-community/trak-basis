@@ -34,11 +34,11 @@ END_ACTION
 ACTION MoveAbsolute:
 	
 	MC_BR_ModuloMoveAbs_AcpTrak_0.Axis := ADR(pTrakCtrl.Status.Shuttle[Counter].Axis);
-	MC_BR_ModuloMoveAbs_AcpTrak_0.Position := pTrakCtrl.Parameter.Position;
-	MC_BR_ModuloMoveAbs_AcpTrak_0.Velocity := pTrakCtrl.Parameter.Speed;
-	MC_BR_ModuloMoveAbs_AcpTrak_0.Acceleration := pTrakCtrl.Parameter.Acceleration;
-	MC_BR_ModuloMoveAbs_AcpTrak_0.Deceleration := pTrakCtrl.Parameter.Deceleration;
-	MC_BR_ModuloMoveAbs_AcpTrak_0.Direction := pTrakCtrl.Parameter.Direction;
+	MC_BR_ModuloMoveAbs_AcpTrak_0.Position := pTrakCtrl.Parameter.Move.Position;
+	MC_BR_ModuloMoveAbs_AcpTrak_0.Velocity := pTrakCtrl.Parameter.Move.Speed;
+	MC_BR_ModuloMoveAbs_AcpTrak_0.Acceleration := pTrakCtrl.Parameter.Move.Acceleration;
+	MC_BR_ModuloMoveAbs_AcpTrak_0.Deceleration := pTrakCtrl.Parameter.Move.Deceleration;
+	MC_BR_ModuloMoveAbs_AcpTrak_0.Direction := pTrakCtrl.Parameter.Move.Direction;
 	MC_BR_ModuloMoveAbs_AcpTrak_0.Elastic := TRUE;
 	MC_BR_ModuloMoveAbs_AcpTrak_0.Execute := TRUE;
 	
@@ -47,10 +47,10 @@ END_ACTION
 ACTION MoveVelocity:
 
 	MC_BR_ElasticMoveVel_AcpTrak_0.Axis	:= ADR(pTrakCtrl.Status.Shuttle[Counter].Axis);
-	MC_BR_ElasticMoveVel_AcpTrak_0.Velocity	:= pTrakCtrl.Parameter.Speed;
-	MC_BR_ElasticMoveVel_AcpTrak_0.Acceleration	:= pTrakCtrl.Parameter.Acceleration;
-	MC_BR_ElasticMoveVel_AcpTrak_0.Deceleration := pTrakCtrl.Parameter.Deceleration;
-	MC_BR_ElasticMoveVel_AcpTrak_0.Direction := pTrakCtrl.Parameter.Direction;
+	MC_BR_ElasticMoveVel_AcpTrak_0.Velocity	:= pTrakCtrl.Parameter.Move.Speed;
+	MC_BR_ElasticMoveVel_AcpTrak_0.Acceleration	:= pTrakCtrl.Parameter.Move.Acceleration;
+	MC_BR_ElasticMoveVel_AcpTrak_0.Deceleration := pTrakCtrl.Parameter.Move.Deceleration;
+	MC_BR_ElasticMoveVel_AcpTrak_0.Direction := pTrakCtrl.Parameter.Move.Direction;
 	MC_BR_ElasticMoveVel_AcpTrak_0.Execute := TRUE;
 	
 END_ACTION
@@ -58,7 +58,7 @@ END_ACTION
 ACTION Halt:
 
 	MC_BR_AsmStop_AcpTrak_0.Assembly := AdrAssembly;
-	MC_BR_AsmStop_AcpTrak_0.AdvancedParameters.Deceleration := pTrakCtrl.Parameter.Deceleration;
+	MC_BR_AsmStop_AcpTrak_0.AdvancedParameters.Deceleration := pTrakCtrl.Parameter.Move.Deceleration;
 	MC_BR_AsmStop_AcpTrak_0.AdvancedParameters.StopMode := mcSTOPMODE_JERK_LIMIT;
 	MC_BR_AsmStop_AcpTrak_0.Execute := TRUE;
 	

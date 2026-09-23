@@ -19,18 +19,19 @@ ACTION InitSequence:
 		INIT_STATE_SET_PARAMETER:
 
 			// Set default motion parameters before communicating with the trak
-			pTrakCtrl.Parameter.Speed := 0.5;
-			pTrakCtrl.Parameter.Acceleration := 5.0;
-			pTrakCtrl.Parameter.Deceleration := 5.0;
-			pTrakCtrl.Parameter.Position := 0.0;
-			pTrakCtrl.Parameter.Direction := mcDIR_POSITIVE;
+			pTrakCtrl.Parameter.Move.Speed := 0.5;
+			pTrakCtrl.Parameter.Move.Acceleration := 5.0;
+			pTrakCtrl.Parameter.Move.Deceleration := 5.0;
+			pTrakCtrl.Parameter.Move.Position := 0.0;
+			pTrakCtrl.Parameter.Move.Direction := mcDIR_POSITIVE;
 
 			// Additional parameters for simulation and restore operations
 			pTrakCtrl.Parameter.SimulationParameters.Position := 0.1;
 			pTrakCtrl.Parameter.SimulationParameters.Quantity := 20;
 			pTrakCtrl.Parameter.SimulationParameters.Separation := 0.06;
-			pTrakCtrl.Parameter.RestoreEnabled := FALSE;
-			pTrakCtrl.Parameter.RestoreTolerance := 0.25;
+			pTrakCtrl.Parameter.Restore.Enable := FALSE;
+			pTrakCtrl.Parameter.SkipShuttleIdentification := FALSE;
+			pTrakCtrl.Parameter.Restore.Tolerance := 0.25;
 			pTrakCtrl.Parameter.Override.Enable := FALSE;
 			pTrakCtrl.Parameter.Override.Factor := 100.0;
 

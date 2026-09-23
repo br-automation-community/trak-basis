@@ -61,10 +61,10 @@ _TEST waitForPLCopenStateReady (void)
 _TEST setCommandMoveAbsolute (void)
 {
 	gTrakCtrl.Command.Move.Absolute = 1;
-	gTrakCtrl.Parameter.Position = 0.0;
-	gTrakCtrl.Parameter.Speed = 2.0;
-	gTrakCtrl.Parameter.Acceleration = 20.0;
-	gTrakCtrl.Parameter.Deceleration = 20.0;
+	gTrakCtrl.Parameter.Move.Position = 0.0;
+	gTrakCtrl.Parameter.Move.Speed = 2.0;
+	gTrakCtrl.Parameter.Move.Acceleration = 20.0;
+	gTrakCtrl.Parameter.Move.Deceleration = 20.0;
 	
 	TEST_DONE;
 }
@@ -88,10 +88,10 @@ _TEST waitForMovementAbsoluteStops (void)
 _TEST setCommandMoveVelocity (void)
 {
 	gTrakCtrl.Command.Move.Velocity = 1;
-	gTrakCtrl.Parameter.Position = 0.0;
-	gTrakCtrl.Parameter.Speed = 2.0;
-	gTrakCtrl.Parameter.Acceleration = 20.0;
-	gTrakCtrl.Parameter.Deceleration = 20.0;
+	gTrakCtrl.Parameter.Move.Position = 0.0;
+	gTrakCtrl.Parameter.Move.Speed = 2.0;
+	gTrakCtrl.Parameter.Move.Acceleration = 20.0;
+	gTrakCtrl.Parameter.Move.Deceleration = 20.0;
 	
 	TEST_DONE;
 }
