@@ -37,7 +37,7 @@ This framework is especially suited for **closed-loop assemblies** using a **sin
 
 Every ACOPOStrak project requires the same fundamental procedures:
 - **Power Management**: Controlled power-on/off sequences
-- **Recovery Maneuvers**: Shuttle detection and ID recovery after power loss
+- **Restore Maneuvers**: Shuttle detection and ID restore after power loss
 - **Error Handling**: Assembly, segment, and shuttle error management
 - **Motion Control**: Basic movement commands and coordination
 
@@ -53,8 +53,8 @@ TrakBasis coordinates power-on and power-off sequences for the ACOPOStrak assemb
 ### 2. Shuttle Management
 - **Simulation Support**: Automatically adds simulated shuttles when running in simulation mode.
 - **Real Mode Detection**: Detects and registers real shuttles after startup.
-- **ID Recovery**: Recovers shuttle identity after power loss using the official `MC_BR_AsmRestoreShData_AcpTrak` function block (mapp Motion 6.7+), which matches shuttles to their previous position within a configurable tolerance and automatically restores UserID, UserState, user data, and absolute movement distance internally — no application logic needed for that part.
-- **ID Recovery Fallback**: If the official restore can't match a shuttle (`mcACPTRAK_RESTORE_NO_SH_RESTORED`/`mcACPTRAK_RESTORE_IDNOTFOUND`), TrakCtrl doesn't guess — it simply continues to StandStill with that shuttle's UserID left empty. The application can then identify shuttles individually at any time via `Command.Recover` (Index/UserID/Execute) (e.g. camera recognition, barcode, manual HMI), or wipe the whole remanent store on demand via `Command.Recover.ResetAllShuttleData`.
+- **ID Restore**: Restores shuttle identity after power loss using the official `MC_BR_AsmRestoreShData_AcpTrak` function block (mapp Motion 6.7+), which matches shuttles to their previous position within a configurable tolerance and automatically restores UserID, UserState, user data, and absolute movement distance internally — no application logic needed for that part.
+- **ID Restore Fallback**: If the official restore can't match a shuttle (`mcACPTRAK_RESTORE_NO_SH_RESTORED`/`mcACPTRAK_RESTORE_IDNOTFOUND`), TrakCtrl doesn't guess — it simply continues to StandStill with that shuttle's UserID left empty. The application can then identify shuttles individually at any time via `Command.Restore.SetUserID` (with `Parameter.Restore.Index`/`UserID`) (e.g. camera recognition, barcode, manual HMI), or wipe the whole remanent store on demand via `Command.Restore.ResetAllShuttleData`.
 - **Data Structure**: Provides shuttle status including position, velocity, segment, movement state, and lifecycle data.
 
 > Per-shuttle application user data (product type, traceability, etc.) is intentionally left out of this generic template — each application manages its own data via `MC_BR_ShCopyUserData_AcpTrak` in its own process logic.
@@ -150,7 +150,7 @@ pTrakCtrl.Parameter.SimulationParameters.Separation := 0.06;
 
 #### Step 4: Start Using TrakBasis
 
-Continue with the [Basic Assembly Control](#basic-assembly-control) example. Keep `Command.Power` set while the assembly should remain powered; movement and recovery commands are one-shot requests that TrakBasis clears after accepting them.
+Continue with the [Basic Assembly Control](#basic-assembly-control) example. Keep `Command.Power` set while the assembly should remain powered; movement and restore commands are one-shot requests that TrakBasis clears after accepting them.
 
 ## 💡 Usage Examples
 
@@ -247,7 +247,7 @@ Application errors use the symbolic values from `TrakApplicationErrorEnum`:
 | `TRAK_APP_ERR_SEG_INDEX_MAX` | 103 | Segment enumeration would access outside the configured array |
 | `TRAK_APP_ERR_NO_SEGMENTS` | 104 | No segments were detected during initialization |
 
-### Shuttle Recovery Configuration
+### Shuttle Restore Configuration
 
 `MC_BR_AsmRestoreShData_AcpTrak` requires the following Automation Studio configuration:
 
@@ -263,14 +263,14 @@ The variable is declared as a `VAR RETAIN ARRAY OF USINT` in `TrakBasis.var`. It
 
 `TRAK_SH_USER_DATA_SIZE` reserves bytes for application-level shuttle data. If the application uses `MC_BR_ShCopyUserData_AcpTrak`, this constant must match the user-data structure size and the shuttle stereotype's `UserData.Size` in `Config_3.shuttlestereotype`.
 
-`Restore.Enable` is `FALSE` by default. To enable automatic recovery, set it to `TRUE` in the task and configure the assembly's **Backup and restore data** option as **Used** with `gTrakShBackupRestoreData`.
+`Restore.Enable` is `FALSE` by default. To enable automatic restore, set it to `TRUE` in the task and configure the assembly's **Backup and restore data** option as **Used** with `gTrakShBackupRestoreData`.
 
 ```st
-// Configure shuttle recovery parameters
+// Configure shuttle restore parameters
 gTrakCtrl.Parameter.Restore.Enable := TRUE;      // Enable position restoration
-gTrakCtrl.Parameter.Restore.Tolerance := 0.01;    // meters tolerance for recovery
+gTrakCtrl.Parameter.Restore.Tolerance := 0.01;    // meters tolerance for restore
 
-// Check recovery status
+// Check restore status
 IF gTrakCtrl.Status.RestoreSuccess THEN
     // All detected shuttles were restored successfully
 ELSE
@@ -279,12 +279,12 @@ ELSE
 END_IF
 
 // Identify a shuttle by index at any time, e.g. after a camera/barcode read:
-gTrakCtrl.Command.Recover.Index := 0;
-gTrakCtrl.Command.Recover.UserID := 'Sh_0';
-gTrakCtrl.Command.Recover.Execute := TRUE;
+gTrakCtrl.Parameter.Restore.Index := 0;
+gTrakCtrl.Parameter.Restore.UserID := 'Sh_0';
+gTrakCtrl.Command.Restore.SetUserID := TRUE;
 
 // Or wipe the whole remanent store on demand:
-gTrakCtrl.Command.Recover.ResetAllShuttleData := TRUE;
+gTrakCtrl.Command.Restore.ResetAllShuttleData := TRUE;
 ```
 
 ## 📁 Project Structure
@@ -321,7 +321,7 @@ TrakBasis/
 
 The repository includes a B&R Unit Test suite under `Logical/UnitTest/utTrakCtrl`. The current fixtures cover communication readiness, power-on, absolute movement, velocity movement, and halt behavior in simulation.
 
-Recovery, backup reset, and error fallback scenarios are not currently covered by this suite. Add or update tests when changing these behaviors.
+Restore, backup reset, and error fallback scenarios are not currently covered by this suite. Add or update tests when changing these behaviors.
 
 ## 🎛️ Control Interface
 
@@ -345,10 +345,8 @@ Use `gTrakCtrl.Command` to control the system:
 | `Move.Velocity` | BOOL | Moves all shuttles with velocity within predefined sector |
 | `Move.Halt` | BOOL | Stops the movement for all shuttles |
 | `ErrorReset` | BOOL | Resets any errors (hardware or application) |
-| `Recover.Index` | UINT | Index of the shuttle to identify, used together with `.UserID` and `.Execute` |
-| `Recover.UserID` | STRING[32] | UserID to assign to the shuttle at `.Index` (e.g. supplied by a camera recognition system) |
-| `Recover.Execute` | BOOL | Executes the assignment |
-| `Recover.ResetAllShuttleData` | BOOL | Wipes the remanent shuttle backup/restore store (`mcACPTRAK_RESTORE_RESET_DATA`) |
+| `Restore.SetUserID` | BOOL | Manual identification: assigns `Parameter.Restore.UserID` to the shuttle at `Parameter.Restore.Index` |
+| `Restore.ResetAllShuttleData` | BOOL | Wipes the remanent shuttle backup/restore store (`mcACPTRAK_RESTORE_RESET_DATA`) |
 
 ### Parameter Interface
 
@@ -361,8 +359,10 @@ Configure movement and system parameters via `gTrakCtrl.Parameter`:
 | `Move.Acceleration` | REAL | Movement acceleration (m/s²) |
 | `Move.Deceleration` | REAL | Movement deceleration (m/s²) |
 | `Move.Direction` | McDirectionEnum | Movement direction (mcDIR_POSITIVE/mcDIR_NEGATIVE) |
-| `Restore.Enable` | BOOL | Enable shuttle position restoration after power-on |
-| `Restore.Tolerance` | LREAL | Position tolerance for shuttle recovery (meters) |
+| `Restore.Enable` | BOOL | Automatic restore at power-on: enable shuttle restoration |
+| `Restore.Tolerance` | LREAL | Automatic restore at power-on: position tolerance (meters) |
+| `Restore.Index` | UINT | Manual identification: index in `Status.Shuttle[]` of the shuttle to identify with `Command.Restore.SetUserID` |
+| `Restore.UserID` | STRING[32] | Manual identification: UserID to assign with `Command.Restore.SetUserID` |
 | `SkipShuttleIdentification` | BOOL | Bypass delete/add/detect/restore-ID at power-on and reuse the last known `Status.Shuttle[]` data. Only safe for a controlled stop where the physical shuttle layout hasn't changed and the CPU hasn't been reset |
 | `Override.Enable` | BOOL | Enables the velocity override (applied only while `Status.PowerOn` is `TRUE`) |
 | `Override.Factor` | REAL | Velocity override percentage, clamped to 0–100, applied as a multiplication factor on shuttle velocity |
@@ -435,7 +435,7 @@ TrakBasis is developed and tested with:
 - **Automation Studio 6.7.0**
 - **mappMotion 6.7.2**
 
-> Shuttle ID recovery uses `MC_BR_AsmRestoreShData_AcpTrak`, which is available from mappMotion 6.7. Earlier versions are not supported. Other Automation Studio 6.x and mappMotion versions have not been validated.
+> Shuttle ID restore uses `MC_BR_AsmRestoreShData_AcpTrak`, which is available from mappMotion 6.7. Earlier versions are not supported. Other Automation Studio 6.x and mappMotion versions have not been validated.
 >
 > Backporting to Automation Studio 4 is not supported due to structural and library differences.
 

@@ -258,7 +258,7 @@ PROGRAM _CYCLIC
 			pTrakCtrl.Status.RestoreSuccess := FALSE;
 
 			// Restore.Enable is the sole gate for the automatic attempt; when FALSE, skip it entirely and leave the
-			// remanent backup store untouched (use Recover.ResetAllShuttleData to wipe it explicitly if ever needed)
+			// remanent backup store untouched (use Restore.ResetAllShuttleData to wipe it explicitly if ever needed)
 			IF pTrakCtrl.Parameter.Restore.Enable THEN
 				// Official restore FB matches previously known shuttles by position; an empty UserID attempts to restore all of them at once
 				MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Tolerance := pTrakCtrl.Parameter.Restore.Tolerance;
@@ -463,23 +463,23 @@ PROGRAM _CYCLIC
 
 			// Deferred while the automatic restore sequence owns MC_BR_AsmRestoreShData_AcpTrak_0, to avoid both state machines driving the same FB call in the same cycle
 			IF (TrakState <> TRAK_STATE_SH_RESTORE_DATA_INIT) AND (TrakState <> TRAK_STATE_SH_RESTORE_DATA_WAIT) THEN
-				IF pTrakCtrl.Command.Recover.Execute THEN
-					IF (pTrakCtrl.Command.Recover.Index <= TRAK_MAX_SHUTTLE_MINUS_ONE)
-						AND pTrakCtrl.Status.Shuttle[pTrakCtrl.Command.Recover.Index].Valid THEN
+				IF pTrakCtrl.Command.Restore.SetUserID THEN
+					IF (pTrakCtrl.Parameter.Restore.Index <= TRAK_MAX_SHUTTLE_MINUS_ONE)
+						AND pTrakCtrl.Status.Shuttle[pTrakCtrl.Parameter.Restore.Index].Valid THEN
 
-						ShIdIndex := pTrakCtrl.Command.Recover.Index;
+						ShIdIndex := pTrakCtrl.Parameter.Restore.Index;
 						MC_BR_ShSetUserID_AcpTrak_0.Axis := ADR(pTrakCtrl.Status.Shuttle[ShIdIndex].Axis);
-						MC_BR_ShSetUserID_AcpTrak_0.UserID := pTrakCtrl.Command.Recover.UserID;
+						MC_BR_ShSetUserID_AcpTrak_0.UserID := pTrakCtrl.Parameter.Restore.UserID;
 						MC_BR_ShSetUserID_AcpTrak_0.Execute := TRUE;
 
 						TrakShIdState := TRAK_SH_ID_STATE_ASSIGN_WAIT;
 					END_IF
 
-					pTrakCtrl.Command.Recover.Execute := FALSE;
-				ELSIF pTrakCtrl.Command.Recover.ResetAllShuttleData THEN
+					pTrakCtrl.Command.Restore.SetUserID := FALSE;
+				ELSIF pTrakCtrl.Command.Restore.ResetAllShuttleData THEN
 					MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Mode := mcACPTRAK_RESTORE_RESET_DATA;
 					MC_BR_AsmRestoreShData_AcpTrak_0.Execute := TRUE;
-					pTrakCtrl.Command.Recover.ResetAllShuttleData := FALSE;
+					pTrakCtrl.Command.Restore.ResetAllShuttleData := FALSE;
 
 					TrakShIdState := TRAK_SH_ID_STATE_RESET_WAIT;
 				END_IF
