@@ -534,7 +534,9 @@ PROGRAM _CYCLIC
 		TRAK_ERR_STATE_FIND_INIT_ASM:
 
 			// Checks if the assembly is the error initiator
-			IF (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Initiator) THEN
+			// Reason SEGMENT: the cause is logged on the segment, not on the assembly
+			IF MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Initiator
+				AND (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Reason <> mcACPTRAK_ASM_ERROR_SEGMENT) THEN
 				AdrErrorComponent := AdrAssembly;
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'Assembly';
 			END_IF
@@ -548,14 +550,28 @@ PROGRAM _CYCLIC
 
 		TRAK_ERR_STATE_FIND_INIT_SEG:
 
-			// Checks if some segment is the error initiator
-			FOR i := 0 TO TRAK_MAX_SEGMENT_MINUS_ONE DO
-				IF MC_BR_SegReadErrorInfo_AcpTrak_0[i].ErrorInfo.Initiator THEN
-					AdrErrorComponent := ADR(gTrakCtrl.Status.Segment[i].Segment);
-					pTrakCtrl.Status.ErrorInfo.Initiator := pTrakCtrl.Status.Segment[i].Name;
-					EXIT;
-				END_IF
-			END_FOR
+			// Reason SEGMENT names the segment that stopped the assembly (same as the SceneViewer logger).
+			// Checked first: several segments can flag Initiator in the same stop (e.g. hard E-Stop decel)
+			IF (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Reason = mcACPTRAK_ASM_ERROR_SEGMENT)
+				AND (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.SegmentErrorInfo.Segment.controlif <> 0) THEN
+				FOR i := 0 TO TRAK_MAX_SEGMENT_MINUS_ONE DO
+					IF (pTrakCtrl.Status.Segment[i].Segment.controlif = MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.SegmentErrorInfo.Segment.controlif) THEN
+						AdrErrorComponent := ADR(gTrakCtrl.Status.Segment[i].Segment);
+						pTrakCtrl.Status.ErrorInfo.Initiator := pTrakCtrl.Status.Segment[i].Name;
+						EXIT;
+					END_IF
+				END_FOR
+			END_IF
+			// Otherwise, first segment flagged as error initiator
+			IF (AdrErrorComponent = 0) THEN
+				FOR i := 0 TO TRAK_MAX_SEGMENT_MINUS_ONE DO
+					IF MC_BR_SegReadErrorInfo_AcpTrak_0[i].ErrorInfo.Initiator THEN
+						AdrErrorComponent := ADR(gTrakCtrl.Status.Segment[i].Segment);
+						pTrakCtrl.Status.ErrorInfo.Initiator := pTrakCtrl.Status.Segment[i].Name;
+						EXIT;
+					END_IF
+				END_FOR
+			END_IF
 
 			// Check if initiator has been found
 			IF (AdrErrorComponent <> 0) THEN
