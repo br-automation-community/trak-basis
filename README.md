@@ -235,7 +235,28 @@ END_IF
 
 **Error Types:**
 - **Hardware Errors**: Assembly, segment, or shuttle faults detected by the motion system
-- **Application Errors**: Configuration or capacity issues detected by TrakBasis logic (e.g., shuttle count exceeding the configured maximum)
+- **Application Errors**: Configuration or capacity issues detected by TrakBasis logic (e.g., shuttle count exceeding the configured maximum), and failures of the power-on sequence
+- **Rejected Commands**: Commands rejected while the assembly is running (move, halt, restore). They do not enter the error state (see below)
+
+**Rejected commands:**
+
+A rejected `Command.Move.Absolute`, `Command.Move.Velocity` or `Command.Move.Halt` does not stop the line. TrakCtrl fills `Status.ErrorInfo` with the rejected FB's error while `Status.Error` stays `FALSE`, and keeps the assembly powered. For a rejected move, the shuttles that were not commanded yet are skipped.
+
+```st
+IF NOT gTrakCtrl.Status.Error AND (gTrakCtrl.Status.ErrorInfo.ID <> 0) THEN
+    // The last command was rejected, e.g. ErrorInfo.Initiator = 'MC_BR_ElasticMoveVel', ErrorInfo.Text = 'Velocity-move command rejected.'
+    // Outside the error state ErrorReset only clears ErrorInfo, nothing is powered off
+    gTrakCtrl.Command.ErrorReset := TRUE;
+END_IF
+```
+
+A real error always takes priority and overwrites `ErrorInfo`.
+
+**Error behavior:**
+- TrakCtrl does not stop the shuttles on its own when an error occurs: the stop policy belongs to the application. Only hardware errors that put the assembly in ErrorStop stop the shuttles, and that is done by the motion system itself.
+- `Command.Move.Halt` is still accepted in the error state, so shuttles that keep moving (e.g. after an application error or a single shuttle in ErrorStop) can be stopped without resetting the error.
+- `Command.Move.Absolute` and `Command.Move.Velocity` are discarded while in the error state, so they are never executed unexpectedly after recovery.
+- The assembly stays powered until `Command.ErrorReset`; once all hardware errors are gone, the reset powers the assembly off and returns to the disabled state.
 
 Application errors use the symbolic values from `TrakApplicationErrorEnum`:
 
@@ -344,7 +365,7 @@ Use `gTrakCtrl.Command` to control the system:
 | `Move.Absolute` | BOOL | Moves all shuttles to absolute position (elastic movement) |
 | `Move.Velocity` | BOOL | Moves all shuttles with velocity within predefined sector |
 | `Move.Halt` | BOOL | Stops the movement for all shuttles |
-| `ErrorReset` | BOOL | Resets any errors (hardware or application) |
+| `ErrorReset` | BOOL | Resets any errors (hardware or application); outside the error state it only clears the `ErrorInfo` of a rejected command |
 | `Restore.SetUserID` | BOOL | Manual identification: assigns `Parameter.Restore.UserID` to the shuttle at `Parameter.Restore.Index` |
 | `Restore.ResetAllShuttleData` | BOOL | Wipes the remanent shuttle backup/restore store (`mcACPTRAK_RESTORE_RESET_DATA`) |
 

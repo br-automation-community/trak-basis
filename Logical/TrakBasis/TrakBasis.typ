@@ -78,7 +78,7 @@ TYPE
 		PowerOn : BOOL; (*Assembly is powered in*)
 		MovementDetected : BOOL; (*There are movements in the assembly*)
 		Error : BOOL; (*A hardware or application error is active*)
-		ErrorInfo : TrakCtrlStatusErrorInfoType; (*Hardware or application error information*)
+		ErrorInfo : TrakCtrlStatusErrorInfoType; (*Hardware or application error information, or the reason of the last rejected command (Error = FALSE)*)
 		RestoreSuccess : BOOL; (*TRUE if the automatic restore matched all detected shuttles; FALSE otherwise (some need Command.Restore)*)
 		PLCopenState : TrakCtrlStatusPLCopenStateType; (*PLC Open state of the assembly *)
 		Segment : ARRAY[0..TRAK_MAX_SEGMENT_MINUS_ONE]OF TrakCtrlStatusSegmentType; (*Overall count of the segments*)

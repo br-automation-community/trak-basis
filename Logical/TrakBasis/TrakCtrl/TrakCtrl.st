@@ -60,6 +60,10 @@ PROGRAM _CYCLIC
 	//*****************************************************************************************************************
 	IF MC_BR_AsmReadStatus_AcpTrak_0.AssemblyErrorStop OR (MC_BR_AsmReadInfo_AcpTrak_0.AssemblyInfo.ShuttleCount.InErrorStop > 0)
 		OR (MC_BR_AsmReadInfo_AcpTrak_0.AssemblyInfo.SegmentCount.InErrorStop > 0) THEN
+		// A new error replaces the ErrorInfo left by a rejected command
+		IF NOT pTrakCtrl.Status.Error THEN
+			ClearError;
+		END_IF
 		pTrakCtrl.Status.Error := TRUE;
 		TrakState := TRAK_STATE_ERROR;
 	END_IF
@@ -316,12 +320,12 @@ PROGRAM _CYCLIC
 
 		TRAK_STATE_MOVE_ABS_WAIT:
 
+			// A rejected move does not stop the line: the reason goes to ErrorInfo, the remaining shuttles are skipped and the assembly keeps running
 			IF MC_BR_ModuloMoveAbs_AcpTrak_0.Error THEN
-				pTrakCtrl.Status.Error := TRUE;
 				pTrakCtrl.Status.ErrorInfo.ID := MC_BR_ModuloMoveAbs_AcpTrak_0.ErrorID;
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_ModuloMoveAbs';
 				pTrakCtrl.Status.ErrorInfo.Text := 'Absolute-move command rejected.';
-				TrakState := TRAK_STATE_ERROR;
+				TrakState := TRAK_STATE_IN_MOTION;
 			// The FB is asynchronous: wait until the command is accepted before reusing it for the next shuttle
 			// (Done covers a shuttle already at target, CommandAborted an immediate override)
 			ELSIF MC_BR_ModuloMoveAbs_AcpTrak_0.Active OR MC_BR_ModuloMoveAbs_AcpTrak_0.Done
@@ -343,12 +347,12 @@ PROGRAM _CYCLIC
 
 		TRAK_STATE_MOVE_VEL_WAIT:
 
+			// A rejected move does not stop the line: the reason goes to ErrorInfo, the remaining shuttles are skipped and the assembly keeps running
 			IF MC_BR_ElasticMoveVel_AcpTrak_0.Error THEN
-				pTrakCtrl.Status.Error := TRUE;
 				pTrakCtrl.Status.ErrorInfo.ID := MC_BR_ElasticMoveVel_AcpTrak_0.ErrorID;
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_ElasticMoveVel';
 				pTrakCtrl.Status.ErrorInfo.Text := 'Velocity-move command rejected.';
-				TrakState := TRAK_STATE_ERROR;
+				TrakState := TRAK_STATE_IN_MOTION;
 			// The FB is asynchronous: wait until the command is accepted before reusing it for the next shuttle
 			// (InVelocity covers an immediate velocity match, CommandAborted an immediate override)
 			ELSIF MC_BR_ElasticMoveVel_AcpTrak_0.Active OR MC_BR_ElasticMoveVel_AcpTrak_0.InVelocity
@@ -359,12 +363,12 @@ PROGRAM _CYCLIC
 
 		TRAK_STATE_HALTING:
 
+			// A rejected stop does not stop the line: the reason goes to ErrorInfo and the shuttles keep their current motion
 			IF MC_BR_AsmStop_AcpTrak_0.Error THEN
-				pTrakCtrl.Status.Error := TRUE;
 				pTrakCtrl.Status.ErrorInfo.ID := MC_BR_AsmStop_AcpTrak_0.ErrorID;
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_AsmStop';
 				pTrakCtrl.Status.ErrorInfo.Text := 'Stop command rejected.';
-				TrakState := TRAK_STATE_ERROR;
+				TrakState := TRAK_STATE_IN_MOTION;
 			ELSIF MC_BR_AsmStop_AcpTrak_0.Done THEN
 				TrakState := TRAK_STATE_STANDSTILL;
 			END_IF
@@ -416,6 +420,23 @@ PROGRAM _CYCLIC
 
 		TRAK_STATE_ERROR:
 
+			// Abort a shuttle enumeration interrupted by the error so the next power-on restarts it from scratch
+			MC_BR_SecGetShuttle_AcpTrak_0.Enable := FALSE;
+			MC_BR_SecGetShuttle_AcpTrak_0.Next := FALSE;
+
+			// Halt is still honoured in the error state so shuttles that are still moving can be stopped
+			// without having to reset and power off the assembly
+			IF pTrakCtrl.Command.Move.Halt THEN
+				pTrakCtrl.Command.Move.Halt := FALSE;
+				IF pTrakCtrl.Status.PowerOn AND NOT MC_BR_AsmReadStatus_AcpTrak_0.AssemblyErrorStop THEN
+					Halt;
+				END_IF
+			END_IF
+
+			// Discard move commands issued during the error so they are not executed unexpectedly after recovery
+			pTrakCtrl.Command.Move.Absolute := FALSE;
+			pTrakCtrl.Command.Move.Velocity := FALSE;
+
 			// Reset PowerON command when an error is detected
 			pTrakCtrl.Command.Power := FALSE;
 
@@ -454,6 +475,13 @@ PROGRAM _CYCLIC
 			END_IF
 
 	END_CASE
+
+	// Outside the error state ErrorReset only clears the ErrorInfo of a rejected command (no power-off). It is always
+	// consumed so a stray reset cannot stay latched and silently acknowledge a later error
+	IF pTrakCtrl.Command.ErrorReset AND NOT pTrakCtrl.Status.Error THEN
+		pTrakCtrl.Command.ErrorReset := FALSE;
+		ClearError;
+	END_IF
 
 
 	//*****************************************************************************************************************
