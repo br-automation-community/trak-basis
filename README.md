@@ -257,6 +257,7 @@ A real error always takes priority and overwrites `ErrorInfo`.
 - `Command.Move.Halt` is still accepted in the error state, so shuttles that keep moving (e.g. after an application error or a single shuttle in ErrorStop) can be stopped without resetting the error.
 - `Command.Move.Absolute` and `Command.Move.Velocity` are discarded while in the error state, so they are never executed unexpectedly after recovery.
 - The assembly stays powered until `Command.ErrorReset`; once all hardware errors are gone, the reset powers the assembly off and returns to the disabled state.
+- Errors raised during initialization (e.g. no segments, too many segments) are also cleared with `Command.ErrorReset`. After the reset, the initialization sequence is retried automatically. Configuration errors (102–104) come from constants or the assembly configuration: fix them and transfer the project. The retry only helps with transient errors such as a rejected `MC_BR_AsmGetSegment`.
 
 Application errors use the symbolic values from `TrakApplicationErrorEnum`:
 

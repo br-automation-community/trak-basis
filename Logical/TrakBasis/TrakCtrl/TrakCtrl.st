@@ -88,6 +88,9 @@ PROGRAM _CYCLIC
 						TrakState := TRAK_STATE_DEL_SHUTTLE;
 					END_IF
 				END_IF
+			ELSIF pTrakCtrl.Status.Error THEN
+				// InitSequence failed: hand over to the error state so ErrorReset can clear it and initialization is retried
+				TrakState := TRAK_STATE_ERROR;
 			END_IF
 
 		TRAK_STATE_DEL_SHUTTLE:
@@ -461,7 +464,13 @@ PROGRAM _CYCLIC
 					END_FOR
 				// When there are no more active hardware errors in the system, reset the command and leave error state
 				ELSE
-					IF pTrakCtrl.Status.PLCopenState.Disabled THEN
+					IF NOT InitDone THEN
+						// Initialization error: the assembly was never powered by this task, so its PLCopen state is irrelevant.
+						// Clearing the error lets InitSequence retry from INIT_STATE_ERROR.
+						pTrakCtrl.Command.ErrorReset := FALSE;
+						ClearError;
+						TrakState := TRAK_STATE_DISABLED;
+					ELSIF pTrakCtrl.Status.PLCopenState.Disabled THEN
 						pTrakCtrl.Command.ErrorReset := FALSE;
 						ClearError;
 						TrakState := TRAK_STATE_DISABLED;
