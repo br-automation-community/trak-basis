@@ -35,6 +35,7 @@ _TEST waitForCommunicationReady (void)
 
 _TEST waitForPLCopenStateDisabled (void)
 {
+	TEST_BUSY_CONDITION(0 == gTrakCtrl.Status.PLCopenState.Disabled);
 	TEST_ASSERT(gTrakCtrl.Status.PLCopenState.Disabled);
 	
 	TEST_DONE;
