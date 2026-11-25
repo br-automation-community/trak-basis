@@ -413,23 +413,6 @@ PROGRAM _CYCLIC
 				TrakState := TRAK_STATE_MOVE_VEL;
 			END_IF
 
-		TRAK_STATE_STOPPING:
-
-			IF MC_BR_AsmStop_AcpTrak_0.Error THEN
-				pTrakCtrl.Status.Error := TRUE;
-				pTrakCtrl.Status.ErrorInfo.ID := MC_BR_AsmStop_AcpTrak_0.ErrorID;
-				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_AsmStop';
-				pTrakCtrl.Status.ErrorInfo.Text := 'Stop command rejected.';
-				TrakState := TRAK_STATE_ERROR;
-			ELSIF MC_BR_AsmStop_AcpTrak_0.Done THEN
-				TrakState := TRAK_STATE_STANDSTILL;
-			END_IF
-
-			IF NOT pTrakCtrl.Command.Power THEN
-				PowerOff;
-				TrakState := TRAK_STATE_SWITCHING_OFF;
-			END_IF
-
 		TRAK_STATE_ERROR:
 
 			// Abort a shuttle enumeration interrupted by the error so the next power-on restarts it from scratch
