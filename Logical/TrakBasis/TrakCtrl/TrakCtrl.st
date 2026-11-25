@@ -322,7 +322,10 @@ PROGRAM _CYCLIC
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_ModuloMoveAbs';
 				pTrakCtrl.Status.ErrorInfo.Text := 'Absolute-move command rejected.';
 				TrakState := TRAK_STATE_ERROR;
-			ELSE
+			// The FB is asynchronous: wait until the command is accepted before reusing it for the next shuttle
+			// (Done covers a shuttle already at target, CommandAborted an immediate override)
+			ELSIF MC_BR_ModuloMoveAbs_AcpTrak_0.Active OR MC_BR_ModuloMoveAbs_AcpTrak_0.Done
+				OR MC_BR_ModuloMoveAbs_AcpTrak_0.CommandAborted THEN
 				Counter := Counter + 1;
 				TrakState := TRAK_STATE_MOVE_ABS;
 			END_IF
@@ -346,7 +349,10 @@ PROGRAM _CYCLIC
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_ElasticMoveVel';
 				pTrakCtrl.Status.ErrorInfo.Text := 'Velocity-move command rejected.';
 				TrakState := TRAK_STATE_ERROR;
-			ELSE
+			// The FB is asynchronous: wait until the command is accepted before reusing it for the next shuttle
+			// (InVelocity covers an immediate velocity match, CommandAborted an immediate override)
+			ELSIF MC_BR_ElasticMoveVel_AcpTrak_0.Active OR MC_BR_ElasticMoveVel_AcpTrak_0.InVelocity
+				OR MC_BR_ElasticMoveVel_AcpTrak_0.CommandAborted THEN
 				Counter := Counter + 1;
 				TrakState := TRAK_STATE_MOVE_VEL;
 			END_IF
