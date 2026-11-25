@@ -21,7 +21,8 @@ TYPE
 		TRAK_APP_ERR_SH_COUNT_MAX := 101,
 		TRAK_APP_ERR_SEG_COUNT_MAX := 102,
 		TRAK_APP_ERR_SEG_INDEX_MAX := 103,
-		TRAK_APP_ERR_NO_SEGMENTS := 104
+		TRAK_APP_ERR_NO_SEGMENTS := 104,
+		TRAK_APP_ERR_RESTORE_INDEX := 105 (*Rejected command: reported in ErrorInfo without raising Error*)
 		);
 	TrakCtrlType : 	STRUCT  (*Control structure*)
 		Command : TrakCtrlCmdType; (*Command structure*)
@@ -40,7 +41,7 @@ TYPE
 		Halt : BOOL; (*Stops all shuttle movements*)
 	END_STRUCT;
 	TrakCtrlCmdRestoreType : 	STRUCT  (*Shuttle identity restore commands*)
-		SetUserID : BOOL; (*Assigns Parameter.Restore.UserID to the shuttle at Parameter.Restore.Index*)
+		SetUserID : BOOL; (*Assigns Parameter.Restore.UserID to the shuttle at Parameter.Restore.Index. Meant for manual identification or special cases; a rejection is reported in Status.ErrorInfo*)
 		ResetAllShuttleData : BOOL; (*Wipes the remanent shuttle backup/restore store (mcACPTRAK_RESTORE_RESET_DATA)*)
 	END_STRUCT;
 	TrakCtrlParType : 	STRUCT  (*Parameter structure*)

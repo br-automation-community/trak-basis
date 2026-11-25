@@ -93,6 +93,7 @@ VAR
 	i : INT; (*Loop index*)
 	Counter : UINT; (*Auxiliar variable used to iterate in array positions*)
 	ShIdIndex : UINT; (*Shuttle index currently being assigned an externally supplied UserID*)
+	ShIdIndexValid : BOOL; (*Parameter.Restore.Index is in range and points to a valid shuttle*)
 	InitDone : BOOL; (*Trak initialization process completed*)
 	InSimulation : BOOL; (*Trak is in simulation*)
 	TotalCountSegment : UINT; (*Used to detect if maximum count of segments is exceeded*)

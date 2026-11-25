@@ -507,15 +507,29 @@ PROGRAM _CYCLIC
 			// Deferred while the automatic restore sequence owns MC_BR_AsmRestoreShData_AcpTrak_0, to avoid both state machines driving the same FB call in the same cycle
 			IF (TrakState <> TRAK_STATE_SH_RESTORE_DATA_INIT) AND (TrakState <> TRAK_STATE_SH_RESTORE_DATA_WAIT) THEN
 				IF pTrakCtrl.Command.Restore.SetUserID THEN
-					IF (pTrakCtrl.Parameter.Restore.Index <= TRAK_MAX_SHUTTLE_MINUS_ONE)
-						AND pTrakCtrl.Status.Shuttle[pTrakCtrl.Parameter.Restore.Index].Valid THEN
+					// Range check first in its own IF: ST evaluates both operands of AND, so a combined condition would
+					// index Status.Shuttle[] out of bounds before the range check could reject it
+					ShIdIndexValid := FALSE;
+					IF (pTrakCtrl.Parameter.Restore.Index <= TRAK_MAX_SHUTTLE_MINUS_ONE) THEN
+						ShIdIndexValid := pTrakCtrl.Status.Shuttle[pTrakCtrl.Parameter.Restore.Index].Valid;
+					END_IF
 
+					IF ShIdIndexValid THEN
 						ShIdIndex := pTrakCtrl.Parameter.Restore.Index;
 						MC_BR_ShSetUserID_AcpTrak_0.Axis := ADR(pTrakCtrl.Status.Shuttle[ShIdIndex].Axis);
 						MC_BR_ShSetUserID_AcpTrak_0.UserID := pTrakCtrl.Parameter.Restore.UserID;
 						MC_BR_ShSetUserID_AcpTrak_0.Execute := TRUE;
 
 						TrakShIdState := TRAK_SH_ID_STATE_ASSIGN_WAIT;
+
+					// A wrong index (e.g. typed by an operator) does not stop the line: the reason goes to ErrorInfo.
+					// An active error keeps priority over ErrorInfo
+					ELSIF NOT pTrakCtrl.Status.Error THEN
+						pTrakCtrl.Status.ErrorInfo.ID := TRAK_APP_ERR_RESTORE_INDEX;
+						pTrakCtrl.Status.ErrorInfo.Initiator := 'Application';
+						AuxString := UINT_TO_STRING(pTrakCtrl.Parameter.Restore.Index);
+						pTrakCtrl.Status.ErrorInfo.Text := CONCAT('Restore index (',AuxString);
+						pTrakCtrl.Status.ErrorInfo.Text := CONCAT(pTrakCtrl.Status.ErrorInfo.Text,') is out of range or has no valid shuttle.');
 					END_IF
 
 					pTrakCtrl.Command.Restore.SetUserID := FALSE;
@@ -530,12 +544,14 @@ PROGRAM _CYCLIC
 
 		TRAK_SH_ID_STATE_ASSIGN_WAIT:
 
+			// A rejected UserID (e.g. a duplicate typed by an operator) does not stop the line: the reason goes to ErrorInfo.
+			// An active error keeps priority over ErrorInfo
 			IF MC_BR_ShSetUserID_AcpTrak_0.Error THEN
-				pTrakCtrl.Status.Error := TRUE;
-				pTrakCtrl.Status.ErrorInfo.ID := MC_BR_ShSetUserID_AcpTrak_0.ErrorID;
-				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_ShSetUserID';
-				pTrakCtrl.Status.ErrorInfo.Text := 'Set-UserID command rejected.';
-				TrakState := TRAK_STATE_ERROR;
+				IF NOT pTrakCtrl.Status.Error THEN
+					pTrakCtrl.Status.ErrorInfo.ID := MC_BR_ShSetUserID_AcpTrak_0.ErrorID;
+					pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_ShSetUserID';
+					pTrakCtrl.Status.ErrorInfo.Text := 'Set-UserID command rejected.';
+				END_IF
 				TrakShIdState := TRAK_SH_ID_STATE_WAIT;
 			ELSIF MC_BR_ShSetUserID_AcpTrak_0.Done THEN
 				TrakShIdState := TRAK_SH_ID_STATE_WAIT;
@@ -543,12 +559,13 @@ PROGRAM _CYCLIC
 
 		TRAK_SH_ID_STATE_RESET_WAIT:
 
+			// A rejected backup reset does not stop the line. An active error keeps priority over ErrorInfo
 			IF MC_BR_AsmRestoreShData_AcpTrak_0.Error THEN
-				pTrakCtrl.Status.Error := TRUE;
-				pTrakCtrl.Status.ErrorInfo.ID := MC_BR_AsmRestoreShData_AcpTrak_0.ErrorID;
-				pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_AsmRestoreShData';
-				pTrakCtrl.Status.ErrorInfo.Text := 'Reset-data command rejected.';
-				TrakState := TRAK_STATE_ERROR;
+				IF NOT pTrakCtrl.Status.Error THEN
+					pTrakCtrl.Status.ErrorInfo.ID := MC_BR_AsmRestoreShData_AcpTrak_0.ErrorID;
+					pTrakCtrl.Status.ErrorInfo.Initiator := 'MC_BR_AsmRestoreShData';
+					pTrakCtrl.Status.ErrorInfo.Text := 'Reset-data command rejected.';
+				END_IF
 				TrakShIdState := TRAK_SH_ID_STATE_WAIT;
 			ELSIF MC_BR_AsmRestoreShData_AcpTrak_0.Done THEN
 				TrakShIdState := TRAK_SH_ID_STATE_WAIT;

@@ -54,7 +54,7 @@ TrakBasis coordinates power-on and power-off sequences for the ACOPOStrak assemb
 - **Simulation Support**: Automatically adds simulated shuttles when running in simulation mode.
 - **Real Mode Detection**: Detects and registers real shuttles after startup.
 - **ID Restore**: Restores shuttle identity after power loss using the official `MC_BR_AsmRestoreShData_AcpTrak` function block (mapp Motion 6.7+), which matches shuttles to their previous position within a configurable tolerance and automatically restores UserID, UserState, user data, and absolute movement distance internally — no application logic needed for that part.
-- **ID Restore Fallback**: If the official restore can't match a shuttle (`mcACPTRAK_RESTORE_NO_SH_RESTORED`/`mcACPTRAK_RESTORE_IDNOTFOUND`), TrakCtrl doesn't guess — it simply continues to StandStill with that shuttle's UserID left empty. The application can then identify shuttles individually at any time via `Command.Restore.SetUserID` (with `Parameter.Restore.Index`/`UserID`) (e.g. camera recognition, barcode, manual HMI), or wipe the whole remanent store on demand via `Command.Restore.ResetAllShuttleData`.
+- **ID Restore Fallback**: If the official restore can't match a shuttle (`mcACPTRAK_RESTORE_NO_SH_RESTORED`/`mcACPTRAK_RESTORE_IDNOTFOUND`), TrakCtrl doesn't guess — it simply continues to StandStill with that shuttle's UserID left empty. Shuttles can then be identified individually at any time via `Command.Restore.SetUserID` (with `Parameter.Restore.Index`/`UserID`). This is meant for manual identification (e.g. from the HMI) or special cases; automatic identification (e.g. a camera) is better handled by the application's own process, for instance at a process point. The whole remanent store can also be wiped on demand via `Command.Restore.ResetAllShuttleData`.
 - **Data Structure**: Provides shuttle status including position, velocity, segment, movement state, and lifecycle data.
 
 > Per-shuttle application user data (product type, traceability, etc.) is intentionally left out of this generic template — each application manages its own data via `MC_BR_ShCopyUserData_AcpTrak` in its own process logic.
@@ -240,7 +240,7 @@ END_IF
 
 **Rejected commands:**
 
-A rejected `Command.Move.Absolute`, `Command.Move.Velocity` or `Command.Move.Halt` does not stop the line. TrakCtrl fills `Status.ErrorInfo` with the rejected FB's error while `Status.Error` stays `FALSE`, and keeps the assembly powered. For a rejected move, the shuttles that were not commanded yet are skipped.
+A rejected `Command.Move.Absolute`, `Command.Move.Velocity`, `Command.Move.Halt`, `Command.Restore.SetUserID` or `Command.Restore.ResetAllShuttleData` does not stop the line. TrakCtrl fills `Status.ErrorInfo` with the reason (the rejected FB's error, or an application error such as 105) while `Status.Error` stays `FALSE`, and keeps the assembly powered. For a rejected move, the shuttles that were not commanded yet are skipped.
 
 ```st
 IF NOT gTrakCtrl.Status.Error AND (gTrakCtrl.Status.ErrorInfo.ID <> 0) THEN
@@ -268,6 +268,7 @@ Application errors use the symbolic values from `TrakApplicationErrorEnum`:
 | `TRAK_APP_ERR_SEG_COUNT_MAX` | 102 | Detected segment count exceeds `TRAK_MAX_SEGMENT` |
 | `TRAK_APP_ERR_SEG_INDEX_MAX` | 103 | Segment enumeration would access outside the configured array |
 | `TRAK_APP_ERR_NO_SEGMENTS` | 104 | No segments were detected during initialization |
+| `TRAK_APP_ERR_RESTORE_INDEX` | 105 | `Parameter.Restore.Index` is out of range or has no valid shuttle (rejected command, does not raise `Error`; see above) |
 
 ### Shuttle Restore Configuration
 
@@ -300,10 +301,13 @@ ELSE
     // UserID until identified individually (see below)
 END_IF
 
-// Identify a shuttle by index at any time, e.g. after a camera/barcode read:
+// Identify a shuttle manually by index, e.g. from the HMI:
 gTrakCtrl.Parameter.Restore.Index := 0;
 gTrakCtrl.Parameter.Restore.UserID := 'Sh_0';
 gTrakCtrl.Command.Restore.SetUserID := TRUE;
+
+// A rejected command does not stop the line: a wrong Index (error 105) or a UserID rejected by
+// MC_BR_ShSetUserID is reported in Status.ErrorInfo (Status.Error stays FALSE)
 
 // Or wipe the whole remanent store on demand:
 gTrakCtrl.Command.Restore.ResetAllShuttleData := TRUE;
