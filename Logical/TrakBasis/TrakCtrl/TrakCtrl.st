@@ -264,17 +264,20 @@ PROGRAM _CYCLIC
 
 			pTrakCtrl.Status.RestoreSuccess := FALSE;
 
-			// Restore.Enable is the sole gate for the automatic attempt; when FALSE, skip it entirely and leave the
-			// remanent backup store untouched (use Restore.ResetAllShuttleData to wipe it explicitly if ever needed)
-			IF pTrakCtrl.Parameter.Restore.Enable THEN
-				// Official restore FB matches previously known shuttles by position; an empty UserID attempts to restore all of them at once
-				MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Tolerance := pTrakCtrl.Parameter.Restore.Tolerance;
-				MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Mode := mcACPTRAK_RESTORE_TRY_RESTORING;
-				MC_BR_AsmRestoreShData_AcpTrak_0.Execute := TRUE;
+			// Wait while the TrakShIdState sequence is busy (e.g. a ResetAllShuttleData still running on the same restore FB)
+			IF TrakShIdState = TRAK_SH_ID_STATE_WAIT THEN
+				// Restore.Enable is the sole gate for the automatic attempt; when FALSE, skip it entirely and leave the
+				// remanent backup store untouched (use Restore.ResetAllShuttleData to wipe it explicitly if ever needed)
+				IF pTrakCtrl.Parameter.Restore.Enable THEN
+					// Official restore FB matches previously known shuttles by position; an empty UserID attempts to restore all of them at once
+					MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Tolerance := pTrakCtrl.Parameter.Restore.Tolerance;
+					MC_BR_AsmRestoreShData_AcpTrak_0.AdvancedParameters.Mode := mcACPTRAK_RESTORE_TRY_RESTORING;
+					MC_BR_AsmRestoreShData_AcpTrak_0.Execute := TRUE;
 
-				TrakState := TRAK_STATE_SH_RESTORE_DATA_WAIT;
-			ELSE
-				TrakState := TRAK_STATE_STANDSTILL;
+					TrakState := TRAK_STATE_SH_RESTORE_DATA_WAIT;
+				ELSE
+					TrakState := TRAK_STATE_STANDSTILL;
+				END_IF
 			END_IF
 
 		TRAK_STATE_SH_RESTORE_DATA_WAIT:
