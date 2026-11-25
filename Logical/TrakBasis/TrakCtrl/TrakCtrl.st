@@ -301,8 +301,10 @@ PROGRAM _CYCLIC
 				PowerOff;
 				TrakState := TRAK_STATE_SWITCHING_OFF;
 			ELSIF pTrakCtrl.Command.Move.Halt THEN
-				// Shuttles cannot be halted if trak is in standstill
 				pTrakCtrl.Command.Move.Halt := FALSE;
+				// Movement may start before TrakState follows it (see below): always honour the halt
+				Halt;
+				TrakState := TRAK_STATE_HALTING;
 			ELSIF pTrakCtrl.Command.Move.Absolute THEN
 				pTrakCtrl.Command.Move.Absolute := FALSE;
 				Counter := 0;
@@ -311,6 +313,10 @@ PROGRAM _CYCLIC
 				pTrakCtrl.Command.Move.Velocity := FALSE;
 				Counter := 0;
 				TrakState := TRAK_STATE_MOVE_VEL;
+			// Movement not commanded by TrakCtrl (application moves, override restored, elastic shuttles released):
+			// follow it so STANDSTILL always means that nothing is moving
+			ELSIF MC_BR_AsmReadInfo_AcpTrak_0.AssemblyInfo.MovementDetected THEN
+				TrakState := TRAK_STATE_IN_MOTION;
 			END_IF
 
 		TRAK_STATE_MOVE_ABS:
