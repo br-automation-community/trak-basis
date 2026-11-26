@@ -345,9 +345,16 @@ TrakBasis/
 
 ## 🧪 Development & Testing
 
-The repository includes a B&R Unit Test suite under `Logical/UnitTest/utTrakCtrl`. The current fixtures cover communication readiness, power-on, absolute movement, velocity movement, and halt behavior in simulation.
+The repository includes a B&R Unit Test suite under `Logical/UnitTest/utTrakCtrl`. The fixtures run in sequence in simulation and cover:
 
-Restore, backup reset, and error fallback scenarios are not currently covered by this suite. Add or update tests when changing these behaviors.
+- communication readiness, power-on, absolute movement, velocity movement, and halt behavior;
+- rejected commands (a rejected move and an invalid `Parameter.Restore.Index`): `ErrorInfo` is filled without raising `Error`, and `ErrorReset` clears it without powering off;
+- halting movement not commanded by TrakCtrl (a velocity move frozen and resumed with the speed override);
+- `Command.Restore.ResetAllShuttleData` requested during the whole power-on sequence, overlapping the automatic restore.
+
+Run the suite from Automation Studio (`UtTestConfiguration.xml`) or by opening `http://<PLC-IP>/WsTest/utTrakCtrl` in a browser; the result is returned as XML. Start from a warm restart so TrakCtrl begins in the disabled state.
+
+Error states with hardware faults and the initialization error retry are not covered by this suite. Add or update tests when changing these behaviors.
 
 ## 🎛️ Control Interface
 
