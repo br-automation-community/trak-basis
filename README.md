@@ -351,11 +351,12 @@ The repository includes a B&R Unit Test suite under `Logical/UnitTest/utTrakCtrl
 - communication readiness, power-on, absolute movement, velocity movement, and halt behavior;
 - rejected commands (a rejected move and an invalid `Parameter.Restore.Index`): `ErrorInfo` is filled without raising `Error`, and `ErrorReset` clears it without powering off;
 - halting movement not commanded by TrakCtrl (a velocity move frozen and resumed with the speed override);
-- `Command.Restore.ResetAllShuttleData` requested during the whole power-on sequence, overlapping the automatic restore.
+- `Command.Restore.ResetAllShuttleData` requested during the whole power-on sequence, overlapping the automatic restore;
+- error handling with errors generated on purpose (`MC_BR_SegCommandError_AcpTrak`, `MC_BR_CommandError` on a shuttle, `MC_BR_AsmCommandError_AcpTrak`), all with `mcERROR_STOP_CMD`: the initiator reported in `ErrorInfo` is the faulty segment or shuttle, and `ErrorReset` recovers so the assembly can be powered on again. These function blocks also work in simulation; note that they only accept some `McErrorCmdEnum` values (see their help).
 
 Run the suite from Automation Studio (`UtTestConfiguration.xml`) or by opening `http://<PLC-IP>/WsTest/utTrakCtrl` in a browser; the result is returned as XML. Start from a warm restart so TrakCtrl begins in the disabled state.
 
-Error states with hardware faults and the initialization error retry are not covered by this suite. Add or update tests when changing these behaviors.
+The initialization error retry and `Command.Move.Halt` in the error state are not covered by this suite. Add or update tests when changing these behaviors.
 
 ## 🎛️ Control Interface
 

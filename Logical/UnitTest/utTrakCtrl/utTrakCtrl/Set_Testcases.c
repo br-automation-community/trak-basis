@@ -21,7 +21,19 @@
 #define RESTORE_OVERLAP_CYCLES	5000	/* about 4 s with the assembly powered while the reset is requested */
 #define RESTORE_SETTLE_CYCLES	1250	/* about 1 s for the last reset or restore to report its result */
 
+/* Error handling tests: errors are generated on purpose with the mapp CommandError function blocks */
+#define ERR_TEST_SEGMENT		2		/* Not the first segment, so a search that just returns the first one fails */
+#define ERR_TEST_SHUTTLE		1
+#define ERR_TEST_SHUTTLE_ID		"ErrTestSh"
+#define ERR_SETTLE_CYCLES		1250	/* about 1 s */
+#define ERR_WAIT_CYCLES			12500	/* about 10 s: upper limit of every wait in the error tests, so a missing reaction fails instead of hanging */
+
 static unsigned long cycleCounter;
+static unsigned long settleCounter;
+static char expectedInitiator[33];
+static struct MC_BR_SegCommandError_AcpTrak segCommandError;
+static struct MC_BR_AsmCommandError_AcpTrak asmCommandError;
+static struct MC_BR_CommandError shCommandError;
 
 
 _TEST waitForReadyForPowerOn (void)
@@ -355,6 +367,238 @@ _TEST waitForRestoreOverlapSettled (void)
 	TEST_DONE;
 }
 
+/* Segment error (mcERROR_STOP_CMD; only it, mcERROR_ENCODER_CMD and mcERROR_CHANNEL_CMD are supported): the initiator
+   must be that segment, read from the error info once it is valid */
+_TEST triggerSegmentError (void)
+{
+	strcpy(expectedInitiator, gTrakCtrl.Status.Segment[ERR_TEST_SEGMENT].Name);
+
+	segCommandError.Segment = &gTrakCtrl.Status.Segment[ERR_TEST_SEGMENT].Segment;
+	segCommandError.Command = mcERROR_STOP_CMD;
+	segCommandError.Execute = 1;
+	MC_BR_SegCommandError_AcpTrak(&segCommandError);
+
+	TEST_BUSY_CONDITION((0 == segCommandError.Done) && (0 == segCommandError.Error));
+
+	TEST_ASSERT_EQUAL_INT(0, segCommandError.ErrorID);
+	TEST_ASSERT(segCommandError.Done);
+	cycleCounter = 0;
+	TEST_ASSERT(0 != strlen(expectedInitiator));
+	segCommandError.Execute = 0;
+	MC_BR_SegCommandError_AcpTrak(&segCommandError);
+
+	TEST_DONE;
+}
+
+_TEST waitForSegmentErrorInitiator (void)
+{
+	/* ErrorInfo.Text is written at the end of the initiator search, whether an initiator was found or not */
+	TEST_BUSY_CONDITION(((0 == gTrakCtrl.Status.Error) || (0 == strlen(gTrakCtrl.Status.ErrorInfo.Text)))
+		&& (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT(gTrakCtrl.Status.Error);
+
+	TEST_INFO(gTrakCtrl.Status.ErrorInfo.Text);
+	TEST_ASSERT_EQUAL_STRING(expectedInitiator, gTrakCtrl.Status.ErrorInfo.Initiator);
+	TEST_ASSERT(0 != gTrakCtrl.Status.ErrorInfo.ID);
+
+	TEST_DONE;
+}
+
+_TEST setErrorResetAfterSegmentError (void)
+{
+	gTrakCtrl.Command.ErrorReset = 1;
+	cycleCounter = 0;
+
+	TEST_DONE;
+}
+
+/* The reset powers the assembly off */
+_TEST waitForResetAfterSegmentError (void)
+{
+	TEST_BUSY_CONDITION((gTrakCtrl.Status.Error || (0 == gTrakCtrl.Status.PLCopenState.Disabled))
+		&& (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT(0 == gTrakCtrl.Status.Error);
+	TEST_ASSERT_EQUAL_INT(0, gTrakCtrl.Status.ErrorInfo.ID);
+	TEST_ASSERT(0 == gTrakCtrl.Status.PowerOn);
+
+	TEST_DONE;
+}
+
+_TEST setPowerOnAfterSegmentError (void)
+{
+	gTrakCtrl.Command.Power = 1;
+	cycleCounter = 0;
+	settleCounter = 0;
+
+	TEST_DONE;
+}
+
+_TEST waitForPowerOnAfterSegmentError (void)
+{
+	TEST_BUSY_CONDITION(((0 == gTrakCtrl.Status.PowerOn) || (0 == gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Valid))
+		&& (0 == gTrakCtrl.Status.Error) && (cycleCounter++ < ERR_WAIT_CYCLES));
+	TEST_BUSY_CONDITION((0 == gTrakCtrl.Status.Error) && (settleCounter++ < ERR_SETTLE_CYCLES));
+
+	TEST_ASSERT(0 == gTrakCtrl.Status.Error);
+	TEST_ASSERT(gTrakCtrl.Status.PowerOn);
+	TEST_ASSERT(gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Valid);
+
+	TEST_DONE;
+}
+
+/* Shuttle error: the shuttle gets a known UserID first, so the expected initiator is not an empty name */
+_TEST setShuttleUserIDForErrorTest (void)
+{
+	gTrakCtrl.Parameter.Restore.Index = ERR_TEST_SHUTTLE;
+	strcpy(gTrakCtrl.Parameter.Restore.UserID, ERR_TEST_SHUTTLE_ID);
+	gTrakCtrl.Command.Restore.SetUserID = 1;
+	cycleCounter = 0;
+
+	TEST_DONE;
+}
+
+_TEST waitForShuttleUserIDForErrorTest (void)
+{
+	TEST_BUSY_CONDITION(0 != strcmp(ERR_TEST_SHUTTLE_ID, gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Name)
+		&& (0 == gTrakCtrl.Status.ErrorInfo.ID) && (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT_EQUAL_INT(0, gTrakCtrl.Status.ErrorInfo.ID);
+	TEST_ASSERT_EQUAL_STRING(ERR_TEST_SHUTTLE_ID, gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Name);
+
+	TEST_DONE;
+}
+
+_TEST triggerShuttleError (void)
+{
+	shCommandError.Axis = &gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Axis;
+	shCommandError.Command = mcERROR_STOP_CMD;
+	shCommandError.Execute = 1;
+	MC_BR_CommandError(&shCommandError);
+
+	TEST_BUSY_CONDITION((0 == shCommandError.Done) && (0 == shCommandError.Error));
+
+	TEST_ASSERT_EQUAL_INT(0, shCommandError.ErrorID);
+	TEST_ASSERT(shCommandError.Done);
+	cycleCounter = 0;
+	shCommandError.Execute = 0;
+	MC_BR_CommandError(&shCommandError);
+
+	TEST_DONE;
+}
+
+_TEST waitForShuttleErrorInitiator (void)
+{
+	TEST_BUSY_CONDITION(((0 == gTrakCtrl.Status.Error) || (0 == strlen(gTrakCtrl.Status.ErrorInfo.Text)))
+		&& (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT(gTrakCtrl.Status.Error);
+
+	TEST_INFO(gTrakCtrl.Status.ErrorInfo.Text);
+	TEST_ASSERT_EQUAL_STRING(ERR_TEST_SHUTTLE_ID, gTrakCtrl.Status.ErrorInfo.Initiator);
+	TEST_ASSERT(0 != gTrakCtrl.Status.ErrorInfo.ID);
+
+	TEST_DONE;
+}
+
+_TEST setErrorResetAfterShuttleError (void)
+{
+	gTrakCtrl.Command.ErrorReset = 1;
+	cycleCounter = 0;
+
+	TEST_DONE;
+}
+
+/* A shuttle error is reset with MC_Reset on the shuttle, then the assembly is powered off */
+_TEST waitForResetAfterShuttleError (void)
+{
+	TEST_BUSY_CONDITION((gTrakCtrl.Status.Error || (0 == gTrakCtrl.Status.PLCopenState.Disabled))
+		&& (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT(0 == gTrakCtrl.Status.Error);
+	TEST_ASSERT_EQUAL_INT(0, gTrakCtrl.Status.ErrorInfo.ID);
+	TEST_ASSERT(0 == gTrakCtrl.Status.PowerOn);
+
+	TEST_DONE;
+}
+
+_TEST setPowerOnAfterShuttleError (void)
+{
+	gTrakCtrl.Command.Power = 1;
+	cycleCounter = 0;
+	settleCounter = 0;
+
+	TEST_DONE;
+}
+
+_TEST waitForPowerOnAfterShuttleError (void)
+{
+	TEST_BUSY_CONDITION(((0 == gTrakCtrl.Status.PowerOn) || (0 == gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Valid))
+		&& (0 == gTrakCtrl.Status.Error) && (cycleCounter++ < ERR_WAIT_CYCLES));
+	TEST_BUSY_CONDITION((0 == gTrakCtrl.Status.Error) && (settleCounter++ < ERR_SETTLE_CYCLES));
+
+	TEST_ASSERT(0 == gTrakCtrl.Status.Error);
+	TEST_ASSERT(gTrakCtrl.Status.PowerOn);
+	TEST_ASSERT(gTrakCtrl.Status.Shuttle[ERR_TEST_SHUTTLE].Valid);
+
+	TEST_DONE;
+}
+
+/* Assembly error (only mcERROR_STOP_CMD is supported, in AssemblyReady): all segments, their shuttles and the assembly go
+   to ErrorStop. mapp logs it on the assembly, so the initiator must be "Assembly" */
+_TEST triggerAssemblyError (void)
+{
+	asmCommandError.Assembly = &gAssembly_1;
+	asmCommandError.Command = mcERROR_STOP_CMD;
+	asmCommandError.Execute = 1;
+	MC_BR_AsmCommandError_AcpTrak(&asmCommandError);
+
+	TEST_BUSY_CONDITION((0 == asmCommandError.Done) && (0 == asmCommandError.Error));
+
+	TEST_ASSERT_EQUAL_INT(0, asmCommandError.ErrorID);
+	TEST_ASSERT(asmCommandError.Done);
+	cycleCounter = 0;
+	asmCommandError.Execute = 0;
+	MC_BR_AsmCommandError_AcpTrak(&asmCommandError);
+
+	TEST_DONE;
+}
+
+_TEST waitForAssemblyErrorInitiator (void)
+{
+	TEST_BUSY_CONDITION(((0 == gTrakCtrl.Status.Error) || (0 == strlen(gTrakCtrl.Status.ErrorInfo.Text)))
+		&& (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT(gTrakCtrl.Status.Error);
+
+	TEST_INFO(gTrakCtrl.Status.ErrorInfo.Text);
+	TEST_ASSERT_EQUAL_STRING("Assembly", gTrakCtrl.Status.ErrorInfo.Initiator);
+	TEST_ASSERT(0 != gTrakCtrl.Status.ErrorInfo.ID);
+
+	TEST_DONE;
+}
+
+_TEST setErrorResetAfterAssemblyError (void)
+{
+	gTrakCtrl.Command.ErrorReset = 1;
+	cycleCounter = 0;
+
+	TEST_DONE;
+}
+
+_TEST waitForResetAfterAssemblyError (void)
+{
+	TEST_BUSY_CONDITION((gTrakCtrl.Status.Error || (0 == gTrakCtrl.Status.PLCopenState.Disabled))
+		&& (cycleCounter++ < ERR_WAIT_CYCLES));
+
+	TEST_ASSERT(0 == gTrakCtrl.Status.Error);
+	TEST_ASSERT_EQUAL_INT(0, gTrakCtrl.Status.ErrorInfo.ID);
+	TEST_ASSERT(0 == gTrakCtrl.Status.PowerOn);
+
+	TEST_DONE;
+}
+
 
 /*
 B+R UnitTest: This is generated code.
@@ -398,6 +642,24 @@ UNITTEST_FIXTURES(fixtures)
 	new_TestFixture("waitForPowerOffBeforeRestoreOverlap", waitForPowerOffBeforeRestoreOverlap),
 	new_TestFixture("powerOnWhileResettingShuttleData", powerOnWhileResettingShuttleData),
 	new_TestFixture("waitForRestoreOverlapSettled", waitForRestoreOverlapSettled),
+	new_TestFixture("triggerSegmentError", triggerSegmentError),
+	new_TestFixture("waitForSegmentErrorInitiator", waitForSegmentErrorInitiator),
+	new_TestFixture("setErrorResetAfterSegmentError", setErrorResetAfterSegmentError),
+	new_TestFixture("waitForResetAfterSegmentError", waitForResetAfterSegmentError),
+	new_TestFixture("setPowerOnAfterSegmentError", setPowerOnAfterSegmentError),
+	new_TestFixture("waitForPowerOnAfterSegmentError", waitForPowerOnAfterSegmentError),
+	new_TestFixture("setShuttleUserIDForErrorTest", setShuttleUserIDForErrorTest),
+	new_TestFixture("waitForShuttleUserIDForErrorTest", waitForShuttleUserIDForErrorTest),
+	new_TestFixture("triggerShuttleError", triggerShuttleError),
+	new_TestFixture("waitForShuttleErrorInitiator", waitForShuttleErrorInitiator),
+	new_TestFixture("setErrorResetAfterShuttleError", setErrorResetAfterShuttleError),
+	new_TestFixture("waitForResetAfterShuttleError", waitForResetAfterShuttleError),
+	new_TestFixture("setPowerOnAfterShuttleError", setPowerOnAfterShuttleError),
+	new_TestFixture("waitForPowerOnAfterShuttleError", waitForPowerOnAfterShuttleError),
+	new_TestFixture("triggerAssemblyError", triggerAssemblyError),
+	new_TestFixture("waitForAssemblyErrorInitiator", waitForAssemblyErrorInitiator),
+	new_TestFixture("setErrorResetAfterAssemblyError", setErrorResetAfterAssemblyError),
+	new_TestFixture("waitForResetAfterAssemblyError", waitForResetAfterAssemblyError),
 };
 
 UNITTEST_CALLER_COMPLETE_EXPLICIT(Set_Testcases, "Set_Testcases", 0, 0, fixtures, 0, 0, 0);
