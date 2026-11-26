@@ -76,6 +76,7 @@ VAR
 	MC_BR_SegProcessParID_AcpTrak_0 : ARRAY[0..TRAK_MAX_SEGMENT_MINUS_ONE] OF MC_BR_SegProcessParID_AcpTrak; (*Used to read different segment ParIDs*)
 	MC_BR_SegGetInfo_AcpTrak_0 : ARRAY[0..TRAK_MAX_SEGMENT_MINUS_ONE] OF MC_BR_SegGetInfo_AcpTrak; (*Used to read the name of each segment*)
 	TON_0 : TON; (*Timer used to delay the cyclic read of segment ParIDs such as the temperature*)
+	TON_ErrInfoWait : TON; (*Time spent in TRAK_ERR_STATE_WAIT_INFO waiting for the error info reads*)
 END_VAR
 (********************************************************************
  * For error diagnosis
@@ -94,6 +95,7 @@ VAR
 	Counter : UINT; (*Auxiliar variable used to iterate in array positions*)
 	ShIdIndex : UINT; (*Shuttle index currently being assigned an externally supplied UserID*)
 	ShIdIndexValid : BOOL; (*Parameter.Restore.Index is in range and points to a valid shuttle*)
+	ErrInfoPending : BOOL; (*Some element in ErrorStop has not returned its error info yet (neither Valid nor Error)*)
 	InitDone : BOOL; (*Trak initialization process completed*)
 	InSimulation : BOOL; (*Trak is in simulation*)
 	TotalCountSegment : UINT; (*Used to detect if maximum count of segments is exceeded*)

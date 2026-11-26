@@ -580,6 +580,15 @@ PROGRAM _CYCLIC
 			// When there is some trak element with an active error, find the initiator
 			IF MC_BR_AsmReadStatus_AcpTrak_0.AssemblyErrorStop OR (MC_BR_AsmReadInfo_AcpTrak_0.AssemblyInfo.ShuttleCount.InErrorStop > 0)
 				OR (MC_BR_AsmReadInfo_AcpTrak_0.AssemblyInfo.SegmentCount.InErrorStop > 0) THEN
+				TrakErrorState := TRAK_ERR_STATE_WAIT_INFO;
+			END_IF
+
+		TRAK_ERR_STATE_WAIT_INFO:
+
+			// Error info is only read from elements in ErrorStop (see "PROVIDES ERROR INFORMATION"), so give the reads time
+			// to return before the single search pass. The minimum also lets elements that stop a little later (e.g. the
+			// shuttles after their segment) report their ErrorStop. The maximum avoids waiting forever on a read that never ends
+			IF (NOT ErrInfoPending AND (TON_ErrInfoWait.ET >= T#200ms)) OR TON_ErrInfoWait.Q THEN
 				TrakErrorState := TRAK_ERR_STATE_FIND_INIT_ASM;
 			END_IF
 
@@ -587,7 +596,7 @@ PROGRAM _CYCLIC
 
 			// Checks if the assembly is the error initiator
 			// Reason SEGMENT: the cause is logged on the segment, not on the assembly
-			IF MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Initiator
+			IF MC_BR_AsmReadErrorInfo_AcpTrak_0.Valid AND MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Initiator
 				AND (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Reason <> mcACPTRAK_ASM_ERROR_SEGMENT) THEN
 				AdrErrorComponent := AdrAssembly;
 				pTrakCtrl.Status.ErrorInfo.Initiator := 'Assembly';
@@ -604,7 +613,7 @@ PROGRAM _CYCLIC
 
 			// Reason SEGMENT names the segment that stopped the assembly (same as the SceneViewer logger).
 			// Checked first: several segments can flag Initiator in the same stop (e.g. hard E-Stop decel)
-			IF (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Reason = mcACPTRAK_ASM_ERROR_SEGMENT)
+			IF MC_BR_AsmReadErrorInfo_AcpTrak_0.Valid AND (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.Reason = mcACPTRAK_ASM_ERROR_SEGMENT)
 				AND (MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.SegmentErrorInfo.Segment.controlif <> 0) THEN
 				FOR i := 0 TO TRAK_MAX_SEGMENT_MINUS_ONE DO
 					IF (pTrakCtrl.Status.Segment[i].Segment.controlif = MC_BR_AsmReadErrorInfo_AcpTrak_0.ErrorInfo.SegmentErrorInfo.Segment.controlif) THEN
@@ -617,7 +626,7 @@ PROGRAM _CYCLIC
 			// Otherwise, first segment flagged as error initiator
 			IF (AdrErrorComponent = 0) THEN
 				FOR i := 0 TO TRAK_MAX_SEGMENT_MINUS_ONE DO
-					IF MC_BR_SegReadErrorInfo_AcpTrak_0[i].ErrorInfo.Initiator THEN
+					IF MC_BR_SegReadErrorInfo_AcpTrak_0[i].Valid AND MC_BR_SegReadErrorInfo_AcpTrak_0[i].ErrorInfo.Initiator THEN
 						AdrErrorComponent := ADR(gTrakCtrl.Status.Segment[i].Segment);
 						pTrakCtrl.Status.ErrorInfo.Initiator := pTrakCtrl.Status.Segment[i].Name;
 						EXIT;
@@ -636,7 +645,7 @@ PROGRAM _CYCLIC
 
 			// Check if some shuttle is the initiator
 			FOR i := 0 TO TRAK_MAX_SHUTTLE_MINUS_ONE DO
-				IF MC_BR_ShReadErrorInfo_AcpTrak_0[i].ErrorInfo.Initiator THEN
+				IF MC_BR_ShReadErrorInfo_AcpTrak_0[i].Valid AND MC_BR_ShReadErrorInfo_AcpTrak_0[i].ErrorInfo.Initiator THEN
 					AdrErrorComponent := ADR(gTrakCtrl.Status.Shuttle[i].Axis);
 					pTrakCtrl.Status.ErrorInfo.Initiator := pTrakCtrl.Status.Shuttle[i].Name;
 					EXIT;
@@ -686,6 +695,8 @@ PROGRAM _CYCLIC
 			END_IF
 
 	END_CASE
+
+	TON_ErrInfoWait(IN := (TrakErrorState = TRAK_ERR_STATE_WAIT_INFO), PT := T#3s);
 
 
 	//*****************************************************************************************************************
@@ -768,17 +779,28 @@ PROGRAM _CYCLIC
 	// PROVIDES ERROR INFORMATION
 	//*****************************************************************************************************************
 
+	// Each element's error info is only read while that element is in ErrorStop: no acyclic reads in normal operation
+	// (TRAK_MAX_SHUTTLE + TRAK_MAX_SEGMENT + 1 FBs otherwise). The ErrorStop flags come from the status reads of the
+	// previous cycle. A read that ends in Error is not waited for: it holds the Error until the ErrorStop clears
+	ErrInfoPending := FALSE;
+
 	//************************* ASSEMBLY ***************************
 	MC_BR_AsmReadErrorInfo_AcpTrak_0.Assembly := AdrAssembly;
-	MC_BR_AsmReadErrorInfo_AcpTrak_0.Enable := NOT MC_BR_AsmReadErrorInfo_AcpTrak_0.Error;
+	MC_BR_AsmReadErrorInfo_AcpTrak_0.Enable := MC_BR_AsmReadStatus_AcpTrak_0.AssemblyErrorStop;
 	MC_BR_AsmReadErrorInfo_AcpTrak_0();
+	IF MC_BR_AsmReadErrorInfo_AcpTrak_0.Enable AND NOT MC_BR_AsmReadErrorInfo_AcpTrak_0.Valid AND NOT MC_BR_AsmReadErrorInfo_AcpTrak_0.Error THEN
+		ErrInfoPending := TRUE;
+	END_IF
 
 	//************************* SEGMENTS ***************************
 	FOR i := 0 TO TRAK_MAX_SEGMENT_MINUS_ONE DO
 
 		MC_BR_SegReadErrorInfo_AcpTrak_0[i].Segment := ADR(pTrakCtrl.Status.Segment[i].Segment);
-		MC_BR_SegReadErrorInfo_AcpTrak_0[i].Enable := (pTrakCtrl.Status.Segment[i].Segment.controlif <> 0);
+		MC_BR_SegReadErrorInfo_AcpTrak_0[i].Enable := (pTrakCtrl.Status.Segment[i].Segment.controlif <> 0) AND pTrakCtrl.Status.Segment[i].State.StatusErrorStop;
 		MC_BR_SegReadErrorInfo_AcpTrak_0[i]();
+		IF MC_BR_SegReadErrorInfo_AcpTrak_0[i].Enable AND NOT MC_BR_SegReadErrorInfo_AcpTrak_0[i].Valid AND NOT MC_BR_SegReadErrorInfo_AcpTrak_0[i].Error THEN
+			ErrInfoPending := TRUE;
+		END_IF
 
 	END_FOR
 
@@ -786,8 +808,11 @@ PROGRAM _CYCLIC
 	FOR i := 0 TO TRAK_MAX_SHUTTLE_MINUS_ONE DO
 
 		MC_BR_ShReadErrorInfo_AcpTrak_0[i].Axis := ADR(pTrakCtrl.Status.Shuttle[i].Axis);
-		MC_BR_ShReadErrorInfo_AcpTrak_0[i].Enable := (pTrakCtrl.Status.Shuttle[i].Axis.controlif <> 0);
+		MC_BR_ShReadErrorInfo_AcpTrak_0[i].Enable := (pTrakCtrl.Status.Shuttle[i].Axis.controlif <> 0) AND pTrakCtrl.Status.Shuttle[i].State.StatusErrorStop;
 		MC_BR_ShReadErrorInfo_AcpTrak_0[i]();
+		IF MC_BR_ShReadErrorInfo_AcpTrak_0[i].Enable AND NOT MC_BR_ShReadErrorInfo_AcpTrak_0[i].Valid AND NOT MC_BR_ShReadErrorInfo_AcpTrak_0[i].Error THEN
+			ErrInfoPending := TRUE;
+		END_IF
 
 	END_FOR
 

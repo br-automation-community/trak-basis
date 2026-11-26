@@ -68,6 +68,7 @@ TrakBasis coordinates power-on and power-off sequences for the ACOPOStrak assemb
 ### 4. Diagnostics & Error Handling
 - Automatically detects and categorizes assembly, segment, or shuttle errors.
 - Identifies the **initiator** of an error and fetches a descriptive message from the system logger.
+- Reads error information only from the elements in ErrorStop (no extra load in normal operation) and waits for those reads to complete (at least 200 ms, at most 3 s) before searching the initiator.
 - Supports targeted reset procedures per error type (assembly reset or per-shuttle reset).
 - Provides structured diagnostic output (`ErrorInfo.ID`, `ErrorInfo.Text`, `ErrorInfo.Initiator`) for easy integration with HMIs or remote clients.
 
